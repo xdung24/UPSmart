@@ -91,5 +91,19 @@ At startup without a previous valid sample, the worker advances bounded refresh
 requests until a valid Q1 frame appears or the six-request startup refresh
 budget is exhausted.
 
-Focused worker/parser tests and documentation validation are required after this
-change; a normal valid outage/restoration transition remains unchanged.
+2026-12-02 focused parser and worker documentation validation were executed;
+the malformed-frame regression passed. A normal valid outage/restoration
+transition remains unchanged and live hardware verification is still pending.
+
+## Unexpected/malformed status frame - 2026-12-02
+
+A live 48-byte HID response was not a valid Q1 frame:
+
+`unsupported UPS status response: invalid Q1 frame: expected '(' prefix; received 48 bytes, prefix "Ì\x0430.0 000.0 232.0 013 50.0 27."`
+
+The device-returned text is unexpected but not evidence of a mains/power-state
+change. Malformed or unsupported Q1 responses are now classified as refresh-only
+glitches. When a verified sample already exists, the worker retains that sample
+and does not emit a `connection_error` or connected/power-change event for the
+glitch. At startup, refresh-only responses continue to use the bounded startup
+budget without publishing invented telemetry.

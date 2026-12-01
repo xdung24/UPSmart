@@ -141,3 +141,23 @@ func TestInvalidQ1FrameDiagnosticsAreBoundedAndEscaped(t *testing.T) {
 		}
 	}
 }
+
+func TestUnexpectedHIDStatusIsRefreshOnly(t *testing.T) {
+	responses := []string{
+		"\x05",
+		"Ì\x0430.0 000.0 232.0 013 50.0 27.",
+		"UPS No Ack",
+	}
+	for _, response := range responses {
+		status, valid := normalizeAndValidateHIDStatus(response)
+		if valid {
+			t.Fatalf("unexpected HID status was accepted as Q1: %q -> %q", response, status)
+		}
+	}
+
+	valid := "(230.0 000.0 232.0 013 50.0 27.0 29.0 00001000\r"
+	status, validFrame := normalizeAndValidateHIDStatus(valid)
+	if !validFrame || status != valid {
+		t.Fatalf("valid HID status was rejected: %q", status)
+	}
+}

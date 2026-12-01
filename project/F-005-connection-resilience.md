@@ -1,6 +1,6 @@
 # F-005 - Connection resilience
 
-Updated: 2026-11-16 | Priority: P0 | Status: Bounded helper and polling implemented; live reconnect pending
+Updated: 2026-12-02 | Priority: P0 | Status: Bounded helper and polling implemented; malformed refresh-only responses handled; live reconnect pending
 
 Current startup observation: [E-008](E-008-q1-startup-control-response.md) records repeated `0x05` responses despite existing backoff and unsuccessful bounded transport experiments. One read recovered after deliberate vendor handover, not by a verified automatic recovery mechanism. No backoff/transport/policy behavior was changed; diagnostic-only regressions passed. Physical reconnect and independent initialization remain pending.
 
@@ -21,6 +21,7 @@ The service remains responsive when the UPS disappears, shows the last known sam
 - No successful sample means stale/unavailable immediately. Any failed exchange makes telemetry ineligible for shutdown decisions until fresh verified communication resumes, even before the display stale threshold.
 - On recovery, validate device identity and a full response before publishing connected state. Never reuse partial response bytes.
 - Coalesce repeated identical errors into periodic summaries; preserve first failure and recovery events.
+- Unexpected or malformed HID status frames, including the vendor refresh/control bytes and damaged first-character replies, are refresh-only glitches when no complete validated Q1 frame is available. Retain the last verified sample and do not emit a false connection or power event.
 
 ## Acceptance and tests
 

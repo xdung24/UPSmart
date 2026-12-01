@@ -1,6 +1,15 @@
 # Errors and observations
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
+
+Unexpected UPS status frames: on 2026-12-02, an observed 48-byte malformed
+response was identified as a refresh glitch, not a mains/power event. Complete
+unsupported/malformed HID responses now use the same refresh-only handling as
+`0x05`: retain the last verified Q1 while polling at startup, and avoid false
+connection/power transitions. 2026-12-02 focused malformed-frame, worker,
+state and monitor tests passed; the existing full UPS package capacity assertion
+mismatch remains separately recorded. Details:
+[E-008](E-008-q1-startup-control-response.md#unexpectedmalformed-status-frame---2026-12-02).
 
 CPU core temperature tab and graph: on 2026-12-01, added read-only Core Temp shared-memory sampling while the tab is selected, with a bounded rolling per-core graph, explicit gaps and one CPU heading per responsive grid group. Desktop chart/poller/grouping tests, vet and Windows GUI build are recorded in [F-016](F-016-pc-hardware-monitoring.md). Core Temp was not live-read, so sensor availability/readings and native visual appearance remain pending. Details: [F-018](F-018-native-desktop.md).
 

@@ -16,6 +16,25 @@ const (
 	batteryFullVoltage  = 27.0
 )
 
+func normalizeHIDQ1(status string) string {
+	if strings.HasPrefix(status, "(") || len(status) < 2 {
+		return status
+	}
+	candidate := "(" + status[1:]
+	if _, err := ParseQ1(candidate); err == nil {
+		return candidate
+	}
+	return status
+}
+
+func normalizeAndValidateHIDStatus(status string) (string, bool) {
+	normalized := normalizeHIDQ1(status)
+	if _, err := ParseQ1(normalized); err != nil {
+		return normalized, false
+	}
+	return normalized, true
+}
+
 type Measurement struct {
 	Value   *float64 `json:"value"`
 	Unit    string   `json:"unit"`

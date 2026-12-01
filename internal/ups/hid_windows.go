@@ -324,10 +324,12 @@ func (s *nativeSession) Status() (Result, error) {
 		result.RefreshOnly = true
 		return result, nil
 	}
-	result.Status = normalizeHIDQ1(statusText)
-	if _, err := ParseQ1(result.Status); err != nil {
-		return result, fmt.Errorf("unsupported UPS status response: %w", err)
+	normalized, valid := normalizeAndValidateHIDStatus(statusText)
+	if !valid {
+		result.RefreshOnly = true
+		return result, nil
 	}
+	result.Status = normalized
 	var power systemPowerStatus
 	ok, _, _ := getPowerStatus.Call(uintptr(unsafe.Pointer(&power)))
 	if ok != 0 {
@@ -341,17 +343,6 @@ func (s *nativeSession) Status() (Result, error) {
 		}
 	}
 	return result, nil
-}
-
-func normalizeHIDQ1(status string) string {
-	if strings.HasPrefix(status, "(") || len(status) < 2 {
-		return status
-	}
-	candidate := "(" + status[1:]
-	if _, err := ParseQ1(candidate); err == nil {
-		return candidate
-	}
-	return status
 }
 
 func NativeOperation(status bool) (Result, error) {

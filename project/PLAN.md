@@ -17,7 +17,7 @@ Go was confirmed by the user on 2026-11-12. The first console milestone reads re
 | F-002 | Telemetry: voltage, frequency, load, temperature and capacity with honest quality labels | P0 | Capacity estimated from user-provided pack endpoints; legacy-daemon display fallback tested | [Telemetry](F-002-telemetry.md) |
 | F-003 | Power status: mains loss/restoration, battery operation and verified fault flags | P0 | Simulated transitions; live mains baseline | [Power status](F-003-power-status.md) |
 | F-004 | Web dashboard | P0 | Removed at user request (2026-11-16) | [Dashboard history](F-004-web-dashboard.md) |
-| F-005 | Connection resilience: bounded I/O, automatic reconnection and explicit errors | P0 | Helper timeout tested; startup E-008/reconnect verification pending | [Resilience](F-005-connection-resilience.md) |
+| F-005 | Connection resilience: bounded I/O, automatic reconnection and explicit errors | P0 | Malformed status refresh handling added; helper timeout tested; startup E-008/reconnect verification pending | [Resilience](F-005-connection-resilience.md) |
 | F-006 | Native 64-bit Windows service with automatic startup | P1 | Default desktop authorization tested; E-010 live reconnection pending | [Service](F-006-windows-service.md) |
 | F-007 | Bounded timestamped event history | P1 | Rotation/recovery tested; not enabled locally | [Events](F-007-event-history.md) |
 | F-008 | Validated persistent configuration and visible active policy | P1 | Flat YAML/defaults/CLI precedence verified; local values preserved; legacy reader retained | [Configuration](F-008-configuration.md) |
