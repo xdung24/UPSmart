@@ -1,22 +1,34 @@
 # F-016 - PC hardware monitoring
 
-Updated: 2026-11-16 | Priority: P2 | Status: Optional collector and desktop view retained; hardware support partial
+Updated: 2026-12-01 | Priority: P2 | Status: Optional collector retained; active-tab CPU core temperature graph added; live sensor verification pending
 
 ## Purpose and user journey
 
-Mục tiêu: xem tải CPU, GPU và thông tin ổ đĩa trong cùng desktop app với UPS, phân biệt rõ dữ liệu không hỗ trợ và dữ liệu đã cũ.
+Mục tiêu: xem tải CPU, GPU, thông tin ổ đĩa và nhiệt độ từng lõi CPU trong desktop app với UPS, phân biệt rõ dữ liệu không hỗ trợ và dữ liệu đã cũ.
 
 The user opens the desktop app and sees a separate PC hardware section. Missing metrics do not prevent UPS monitoring or display misleading zero readings.
 
-Current scope decision, 2026-11-12: the user removed all PC hardware temperature monitoring from both the app and plan. CPU/GPU/disk/ACPI temperature collection, placeholders, fields, UI and provider/driver investigations are no longer planned. Existing UPS temperature in [F-002](F-002-telemetry.md) is unchanged.
+Decision history: on 2026-11-12 the user removed PC hardware temperature monitoring. On 2026-12-01 the user explicitly requested CPU core temperatures in a new desktop tab, reopening only this limited scope. The historical removal remains in effect for GPU, disk, ACPI and other PC temperatures. Existing UPS temperature in [F-002](F-002-telemetry.md) is unchanged.
+
+## Current CPU core temperature scope - 2026-12-01
+
+The user requested copying the CPU-temperature reader from `D:\project\CoreTempServer` and adding a desktop tab that does not poll while inactive. Only per-core CPU readings are in scope; this does not restore PC temperatures in the shared hardware collector, named-pipe snapshot, daemon/service or UPS policy.
+
+The reader uses Core Temp's Windows shared-memory interface. The 64-bit Core Temp app must already be running; UPSmart does not launch it, install a driver, elevate permissions, write to the sensor, or relay temperature alerts. Selecting the CPU Temp tab starts an immediate sample and one-second polling. Readings are grouped under one heading per CPU; each CPU's cores use a width-adaptive grid without repeating the CPU ID in every cell. Sample time and maximum share one summary line. The tab also shows a per-core line graph covering the latest 60 seconds. A gap from an inactive tab or missed sample is not interpolated. Leaving the tab or quitting the desktop cancels polling. Missing or invalid data is shown as unavailable with the provider error, never as zero. The tab is therefore opt-in by navigation and has no separate configuration setting.
+
+### Implementation and verification - 2026-12-01
+
+Adapted the shared-memory data layout, Windows mapping read, Celsius conversion and per-core enumeration from `D:\project\CoreTempServer` into `internal/desktop`. Added a native Fyne trend chart with a rolling one-minute history, per-core legend, time/temperature axes, bounded sample retention and gap-aware series. The change adds no dependency and does not copy that app's notifier or standalone polling loop. The UI poller is context-bound to the selected tab.
+
+`go test -count=3 .\internal\desktop`, `go vet .\internal\desktop`, and a Windows GUI build of `.\cmd\upsdesktop` passed. Tests cover mapping layout, temperature/delta/Fahrenheit conversion, invalid data, visible read errors, compact summary/cell formatting, one heading per sorted CPU group, 18-core adaptive wrapping without repeated CPU labels, polling lifecycle, rolling-history retention, high-core-count chart layout, axes/legend rendering and gaps across missing samples or tab deactivation. Core Temp was not live-read; provider availability, actual sensor values and native visual appearance remain pending. No daemon/service, active configuration, driver, or temperature-control action was changed.
 
 ## Requested scope and proposed measurements
 
-Current CPU, GPU and hard disk scope, after the temperature removal:
+Current CPU, GPU and hard disk scope, including the limited CPU-core temperature exception:
 
 | Group | Proposed readings |
 | --- | --- |
-| CPU | Total utilization (%); model remains a possible inventory enhancement |
+| CPU | Total utilization (%); per-core Celsius readings from the separate CPU Temp tab when Core Temp is running; model remains a possible inventory enhancement |
 | GPU | Adapter name, utilization (%), used/total dedicated memory and shared memory usage, per adapter |
 | Hard disk / SSD | Physical device model/capacity, used/free/total volume space, supported utilization and read/write throughput; mapping/health detail remain unimplemented enhancements |
 
@@ -24,11 +36,11 @@ Label physical disks separately from logical volumes. Do not equate free space w
 
 ## Proposed implementation and boundaries
 
-- Use Windows performance/storage APIs for utilization, capacity and throughput. No PC temperature source or sensor driver is included.
+- Use Windows performance/storage APIs for utilization, capacity and throughput. CPU core temperature is the separate, desktop-only Core Temp reader described above; no GPU/disk temperature source or sensor driver is included.
 - Keep sampling independent of USB polling, with bounded timeouts and retry/backoff. A failed or slow hardware provider must not delay UPS state updates or shutdown-policy evaluation.
 - Proposed entry point: `internal/hardware`; desktop reads cached state rather than accessing hardware directly.
 - Use a separately timestamped cached hardware snapshot, with stable device/sensor identifiers, units, nullable values, explicit availability/error reasons and freshness. CPU utilization and disk throughput need valid sampling intervals; initial samples are unavailable until a baseline exists.
-- PC data is sampled independently and included in cached desktop snapshots; the earlier HTTP endpoint/dashboard route was removed with web support on 2026-11-16.
+- Existing PC utilization/disk data is sampled independently and included in cached desktop snapshots; the earlier HTTP endpoint/dashboard route was removed with web support on 2026-11-16. CPU core temperature is not part of this shared collector or its snapshots.
 - Add validated opt-in configuration and bounded sampling intervals through [F-008](F-008-configuration.md). Defaults and resource budgets must be decided before implementation; do not change current local configuration.
 - Reuse the authorized local named-pipe transport described in [F-018](F-018-native-desktop.md). Avoid exposing disk serial numbers or unnecessary host identifiers.
 - No writes to hardware settings, disk tests/repairs, fan control, overclocking or automatic hardware-triggered shutdown. Do not silently elevate privileges or install a driver/helper.
@@ -44,7 +56,9 @@ Label physical disks separately from logical volumes. Do not equate free space w
 - HW-06: compare live readings against Windows Task Manager over recorded sampling intervals; document expected differences rather than claiming exact parity.
 - HW-07: verify permissions and provider availability in both console and LocalService contexts before claiming background-service support.
 - HW-08: measure sampling CPU/memory overhead against an agreed budget before enabling the feature by default.
-- HW-09: PC temperature data and queries are absent; removing them cannot degrade otherwise valid hardware availability. UPS temperature remains available through its existing separate telemetry path.
+- HW-09: CPU core readings come only from the CPU Temp tab and stop polling when it is inactive; missing provider data is explicit. GPU/disk/other PC temperatures remain absent, and UPS temperature remains available through its separate telemetry path.
+- HW-10: CPU Temp presents timestamped per-core values and a labeled rolling 60-second graph; missing/inactive periods remain visible as gaps, and history is bounded.
+- HW-11: readings are grouped under one title per CPU; its core cells retain core identity and units without repeating the CPU title, and wrap into as few rows as the available width permits.
 
 ## Removal verification - 2026-11-12
 
@@ -58,7 +72,7 @@ A scripted DOM check verified CPU/GPU/disk cards remain, temperature cards are a
 
 ## Historical decisions and results
 
-The temperature work and its proposed next steps below are historical, superseded by the user's removal decision above. They are retained as evidence, not an active temperature backlog.
+The earlier broad temperature work below is historical. The 2026-12-01 request reopens only CPU core readings through the desktop tab; it does not restore ACPI, GPU, disk or shared-collector temperature work.
 
 2026-11-12: added to the plan at the user's request. Documentation only; no hardware discovery, provider installation, application/configuration changes or runtime tests performed. No CPU/GPU/disk sensor support has been verified on this PC.
 

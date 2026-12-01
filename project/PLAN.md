@@ -1,6 +1,6 @@
 # UPSmart Replacement - Feature Plan
 
-Last updated: 2026-11-21
+Last updated: 2026-12-01
 
 Goal: replace legacy UPSmart for the ARES AR2000 with a lightweight 64-bit Windows daemon and primary Fyne desktop. The desktop runs standalone with direct USB or connects to a daemon through protected local IPC; there is no web UI or TCP API.
 
@@ -28,7 +28,7 @@ Go was confirmed by the user on 2026-11-12. The first console milestone reads re
 | F-013 | Architecture, domain contracts and bounded resource ownership | P0 | Shared console/SCM/direct desktop engine; exclusive USB ownership | [Architecture](F-013-architecture.md) |
 | F-014 | Daemon-to-desktop IPC contracts and limits | P0 | Named-pipe IPC retained; TCP/web APIs removed (2026-11-16) | [Backend/IPC](F-014-backend-api.md) |
 | F-015 | Acceptance tests, hardware safety gates and evidence requirements | P0 | Full tests/vet/build pass; race tool still blocked | [Quality](F-015-quality.md) |
-| F-016 | PC hardware monitoring: CPU/GPU usage, GPU memory and disk metrics | P2 | Collector/API candidate; PC temperatures removed by request | [Hardware monitoring](F-016-pc-hardware-monitoring.md) |
+| F-016 | PC hardware monitoring: CPU/GPU usage, GPU memory, disk metrics and active-tab CPU core temperatures | P2 | CPU Temp graph and grouped compact core grid added; Core Temp live read pending | [Hardware monitoring](F-016-pc-hardware-monitoring.md) |
 | F-017 | Telegram alerts, authorized status/checking commands and optional summaries | P1 | Icon-enhanced direct/relay messages added 2026-11-22; E-011 outage/restoration verified; install/reboot follow-up pending | [Telegram](F-017-telegram-notifications.md) |
 | F-018 | Fyne desktop: daemon named pipe or direct USB | P1 | E-012 Log renderer fixed; icon, simplified flow and Telegram test completed; native visual/IPC checks pending | [Desktop](F-018-native-desktop.md) |
 
@@ -49,7 +49,7 @@ Optional workstream: add opt-in Telegram alerts from monitoring events; confirm 
 
 - Go confirmed. Q1 does not report capacity; the desktop now labels the user's 24-27 V pack mapping as an estimate, excluded from shutdown policy. Temperature sensor location remains unverified.
 - Historical localhost-only web restriction is superseded by the user's 2026-11-16 request to remove web support. There is no TCP listener/dashboard; Telegram delivery remains outbound only.
-- PC hardware temperatures are excluded by user request. Existing UPS-reported temperature remains in scope.
+- CPU core temperature is re-included only in the desktop CPU Temp tab, using the already-running Core Temp app and polling only while the tab is selected. GPU, disk and other PC temperatures remain excluded. Existing UPS-reported temperature remains in scope.
 - New desktop direction supersedes Telegram power commands: desktop controls require no UAC, using account-restricted local IPC; Telegram becomes checking/status plus notifications.
 - Automatic outage/verified low-battery shutdown and confirmed desktop manual controls selected; explicit mode/timing/authorized Windows account must be configured before activation. Mains restoration cancels pending requests; no real shutdown approved.
 - Confirm whether UPS power-off should remain off or restart automatically after mains restoration.

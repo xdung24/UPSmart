@@ -1,6 +1,6 @@
 # F-013 - Architecture and domain models
 
-Updated: 2026-11-16 | Priority: P0 | Status: Shared engine, named-pipe IPC and dual-mode desktop implemented
+Updated: 2026-12-01 | Priority: P0 | Status: Shared engine, named-pipe IPC, dual-mode desktop and tab-scoped CPU Temp reader implemented
 
 ## Purpose and user journey
 
@@ -13,6 +13,8 @@ The application continues serving honest health information even when the device
 Go was confirmed by the user. `cmd/upsdaemon/main.go` and direct mode in `cmd/upsdesktop/main.go` call the shared `internal/monitor.Run` lifecycle, composing configuration, USB, state/events, protected desktop IPC and optional hardware/Telegram workers. The opt-in shutdown candidate also composes `internal/policy` and the injectable `internal/platform` shutdown adapter. Earlier root-entry references below record the prior layout.
 
 Data flow: serialized transport -> protocol parser -> validated sample -> state reducer -> immutable snapshot. The reducer emits bounded events and policy inputs. Desktop IPC reads cached snapshots only. Only the policy controller can invoke an injected OS shutdown adapter.
+
+The CPU Temp tab is a desktop-only exception to cached hardware snapshots: while selected, it reads Core Temp's Windows shared-memory mapping directly once per second. It does not publish to the daemon, service, shared hardware cache or UPS policy; tab deactivation and desktop quit cancel its poller.
 
 ## Domain contracts
 

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -31,32 +32,39 @@ type API interface {
 }
 
 type UI struct {
-	app            fyne.App
-	Window         fyne.Window
-	api            API
-	ctx            context.Context
-	cancel         context.CancelFunc
-	closed         atomic.Bool
-	policy         *widget.Label
-	policyNote     *widget.Label
-	elapsed        *widget.Label
-	events         *widget.Label
-	logView        *container.Scroll
-	tabs           *container.AppTabs
-	shutdown       *widget.Button
-	cancelBtn      *widget.Button
-	telegramTest   *widget.Button
-	telegramStatus *widget.Label
-	values         map[string]*widget.Label
-	lights         map[string]*canvas.Circle
-	flow           *powerFlow
-	last           control.Snapshot
+	app              fyne.App
+	Window           fyne.Window
+	api              API
+	ctx              context.Context
+	cancel           context.CancelFunc
+	closed           atomic.Bool
+	coreTempMu       sync.Mutex
+	coreTempCancel   context.CancelFunc
+	coreTempRead     func() ([]coreTemperature, error)
+	coreTempEvery    time.Duration
+	coreTempSummary  *widget.Label
+	coreTempReadings *fyne.Container
+	coreTempChart    *coreTempChart
+	policy           *widget.Label
+	policyNote       *widget.Label
+	elapsed          *widget.Label
+	events           *widget.Label
+	logView          *container.Scroll
+	tabs             *container.AppTabs
+	shutdown         *widget.Button
+	cancelBtn        *widget.Button
+	telegramTest     *widget.Button
+	telegramStatus   *widget.Label
+	values           map[string]*widget.Label
+	lights           map[string]*canvas.Circle
+	flow             *powerFlow
+	last             control.Snapshot
 }
 
 func New(app fyne.App, api API) *UI {
 	ctx, cancel := context.WithCancel(context.Background())
 	u := &UI{app: app, api: api, ctx: ctx, cancel: cancel, values: make(map[string]*widget.Label),
-		lights: make(map[string]*canvas.Circle)}
+		lights: make(map[string]*canvas.Circle), coreTempRead: readCoreTemperatures, coreTempEvery: time.Second}
 	u.Window = app.NewWindow("UPSmart Monitor")
 	u.Window.SetIcon(AppIcon())
 	u.Window.Resize(fyne.NewSize(800, 480))
@@ -95,6 +103,15 @@ func New(app fyne.App, api API) *UI {
 			container.NewVBox(output, load)),
 		container.NewGridWithColumns(3, battery, temperature, capacity),
 		widget.NewSeparator(), lights)
+	u.coreTempSummary = widget.NewLabelWithStyle("CPU core temperatures are not being sampled.", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	u.coreTempSummary.Wrapping = fyne.TextWrapWord
+	u.coreTempReadings = newCoreTempReadingsView()
+	u.coreTempChart = newCoreTempChart()
+	coreTemps := container.NewVBox(
+		widget.NewLabel("Requires the Core Temp app to be running. Read-only sampling pauses when this tab is inactive."),
+		widget.NewCard("Current readings", "Compact per-core values | Celsius", container.NewVBox(u.coreTempSummary, u.coreTempReadings)),
+		widget.NewCard("Temperature trend", "Per-core temperatures over the last 60 seconds", u.coreTempChart),
+	)
 	u.events = widget.NewLabel("")
 	u.events.Wrapping = fyne.TextWrapWord
 	u.logView = container.NewVScroll(u.events)
@@ -122,11 +139,24 @@ func New(app fyne.App, api API) *UI {
 				widget.NewLabel("Cancel works only before Windows accepts the request. UPS output control is unavailable."),
 			)),
 	)
+	dataTab := container.NewTabItem("Data View", container.NewVScroll(data))
+	coreTempTab := container.NewTabItem("CPU Temp", container.NewVScroll(coreTemps))
 	u.tabs = container.NewAppTabs(
-		container.NewTabItem("Data View", container.NewVScroll(data)),
+		dataTab,
+		coreTempTab,
 		container.NewTabItem("Setting", container.NewVScroll(settings)),
 		container.NewTabItem("Shutdown", container.NewVScroll(shutdown)),
 		container.NewTabItem("Log", u.logView))
+	u.tabs.OnSelected = func(item *container.TabItem) {
+		if item == coreTempTab {
+			u.startCoreTempPolling()
+		}
+	}
+	u.tabs.OnUnselected = func(item *container.TabItem) {
+		if item == coreTempTab {
+			u.stopCoreTempPolling()
+		}
+	}
 	u.Window.SetContent(u.tabs)
 	if desktop, ok := app.(fynedesktop.App); ok {
 		desktop.SetSystemTrayIcon(AppIcon())
@@ -172,6 +202,7 @@ func (u *UI) Quit() {
 	if !u.closed.CompareAndSwap(false, true) {
 		return
 	}
+	u.stopCoreTempPolling()
 	u.cancel()
 	finish := func() {
 		u.Window.SetCloseIntercept(nil)
@@ -197,6 +228,47 @@ func (u *UI) Quit() {
 		return
 	}
 	finish()
+}
+
+func (u *UI) startCoreTempPolling() {
+	u.coreTempMu.Lock()
+	if u.coreTempCancel != nil || u.ctx.Err() != nil {
+		u.coreTempMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(u.ctx)
+	u.coreTempCancel = cancel
+	u.coreTempMu.Unlock()
+
+	u.coreTempSummary.SetText("Reading CPU core temperatures...")
+	updateCoreTempReadingsView(u.coreTempReadings, nil, nil)
+	u.coreTempChart.Break()
+	u.coreTempChart.SetNow(time.Now().UTC())
+	go pollCoreTemperatures(ctx, u.coreTempEvery, u.coreTempRead, func(readings []coreTemperature, err error) {
+		sampledAt := time.Now().UTC()
+		fyne.Do(func() {
+			if ctx.Err() == nil && !u.closed.Load() {
+				u.coreTempSummary.SetText(formatCoreTemperatureSummary(readings, err, sampledAt))
+				updateCoreTempReadingsView(u.coreTempReadings, readings, err)
+				if err != nil {
+					u.coreTempChart.Break()
+					u.coreTempChart.SetNow(sampledAt)
+				} else {
+					u.coreTempChart.AddSample(sampledAt, readings)
+				}
+			}
+		})
+	})
+}
+
+func (u *UI) stopCoreTempPolling() {
+	u.coreTempMu.Lock()
+	defer u.coreTempMu.Unlock()
+	if u.coreTempCancel != nil {
+		u.coreTempCancel()
+		u.coreTempCancel = nil
+		u.coreTempChart.Break()
+	}
 }
 
 func (u *UI) Start() {

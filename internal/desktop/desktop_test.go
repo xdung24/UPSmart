@@ -92,18 +92,19 @@ func TestNativeViewShowsFreshUnavailableCountdownAndBackendLoss(t *testing.T) {
 	defer app.Quit()
 	api := new(unusedAPI)
 	ui := New(app, api)
-	if len(ui.tabs.Items) != 4 ||
+	if len(ui.tabs.Items) != 5 ||
 		ui.tabs.Items[0].Text != "Data View" ||
-		ui.tabs.Items[1].Text != "Setting" ||
-		ui.tabs.Items[2].Text != "Shutdown" ||
-		ui.tabs.Items[3].Text != "Log" {
-		t.Fatal("desktop tabs should be Data View, Setting, Shutdown, and Log")
+		ui.tabs.Items[1].Text != "CPU Temp" ||
+		ui.tabs.Items[2].Text != "Setting" ||
+		ui.tabs.Items[3].Text != "Shutdown" ||
+		ui.tabs.Items[4].Text != "Log" {
+		t.Fatal("desktop tabs should be Data View, CPU Temp, Setting, Shutdown, and Log")
 	}
 
 	if ui.tabs.SelectedIndex() != 0 {
 		t.Fatal("desktop should open on the Data View tab")
 	}
-	if ui.tabs.Items[3].Content != ui.logView {
+	if ui.tabs.Items[4].Content != ui.logView {
 		t.Fatal("Log tab should contain the scrollable event log")
 	}
 	ui.setEventLog("Readable event")
@@ -195,6 +196,38 @@ func TestNativeViewShowsFreshUnavailableCountdownAndBackendLoss(t *testing.T) {
 	if api.calls != 0 {
 		t.Fatal("view rendering invoked backend control")
 	}
+}
+
+func TestCoreTempPollingRunsOnlyWhenItsTabIsSelected(t *testing.T) {
+	app := test.NewApp()
+	defer app.Quit()
+	ui := New(app, new(unusedAPI))
+	ui.coreTempEvery = 10 * time.Millisecond
+	var calls atomic.Int32
+	ui.coreTempRead = func() ([]coreTemperature, error) {
+		calls.Add(1)
+		return []coreTemperature{{CPU: 0, Core: 0, Celsius: 45}}, nil
+	}
+
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("CPU temperature was read before its tab was selected: %d reads", got)
+	}
+	ui.tabs.SelectIndex(1)
+	deadline := time.Now().Add(time.Second)
+	for calls.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if calls.Load() == 0 {
+		t.Fatal("selecting the CPU Temp tab did not start sampling")
+	}
+
+	ui.tabs.SelectIndex(0)
+	callsWhenInactive := calls.Load()
+	time.Sleep(50 * time.Millisecond)
+	if got := calls.Load(); got != callsWhenInactive {
+		t.Fatalf("CPU temperature continued polling on another tab: reads before=%d after=%d", callsWhenInactive, got)
+	}
+	ui.stopCoreTempPolling()
 }
 
 func TestPowerFlowAnimationFollowsVerifiedModeAndLabelsUnknownPaths(t *testing.T) {

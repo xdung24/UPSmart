@@ -1,6 +1,6 @@
 # F-000 - Scope and delivery
 
-Updated: 2026-11-16 | Priority: P0 | Status: Desktop and daemon modes retained; web support removed
+Updated: 2026-12-01 | Priority: P0 | Status: Desktop and daemon modes retained; web support removed; CPU Temp desktop tab added
 
 ## Purpose and user journey
 
@@ -12,7 +12,7 @@ The user launches the desktop standalone or alongside a daemon. The first releas
 
 - Original request: support the ARES AR2000 over USB on Windows with background operation and web support. The user later requested web removal; see the current decision below.
 - Confirmed on 2026-11-12: Go. Implemented: Windows amd64 and embedded browser assets; no external database or frontend build system. The first milestone used only the standard library; the service candidate adds pinned `golang.org/x/sys/windows` APIs.
-- Confirmed on 2026-11-12: extend the plan with CPU, GPU and hard disk monitoring. The originally requested PC temperature monitoring was later explicitly removed by the user from the app and plan. Current optional PC telemetry is tracked in [F-016](F-016-pc-hardware-monitoring.md); UPS temperature is unaffected.
+- Confirmed on 2026-11-12: extend the plan with CPU, GPU and hard disk monitoring. On 2026-12-01 the user reopened the narrower scope of CPU core readings in a desktop-only tab using the existing Core Temp app; sampling is active-tab-only. GPU/disk/other PC temperature monitoring remains excluded. Current optional PC telemetry is tracked in [F-016](F-016-pc-hardware-monitoring.md); UPS temperature is unaffected.
 - Confirmed on 2026-11-12: add Telegram messages during monitoring to the plan. Proposed alerts, optional summaries, protected credentials and delivery limitations are tracked in [F-017](F-017-telegram-notifications.md); no messages have been sent.
 - Historical decision on 2026-11-12: web listeners were restricted to localhost. Superseded on 2026-11-16 when the user requested removal of web support.
 - Confirmed on 2026-11-16: user-edited app configuration uses YAML. Desktop-saved policy state, IPC and event records keep their existing formats. Migration decisions and actual verification are in [F-008](F-008-configuration.md#yaml-configuration---2026-11-16).
@@ -70,6 +70,12 @@ Next: compare stable readings with UPSmart in separate sessions, validate physic
 - Added opt-in configuration, independent workers, cached hardware API/dashboard and a live-only Telegram event sink to the shared console/SCM application. Existing configurations remain unchanged.
 - Full tests/vet/build and five repeated history/service test runs passed. PC-only read checks verified CPU/GPU utilization, GPU memory and disk/volume inventory/space; sensor/provider limitations are documented in [F-016](F-016-pc-hardware-monitoring.md).
 - No live Telegram traffic, active configuration edits, monitor replacement/restart, elevated service installation or power-changing operation was performed. Real Telegram setup, periodic-summary cadence and LocalService integration remain pending. The temperature-provider work considered at this milestone was subsequently removed from scope by the user.
+
+### CPU core temperature tab - 2026-12-01
+
+- The user requested copying the Core Temp shared-memory reader from `D:\project\CoreTempServer` and adding a CPU Temp tab that does not poll while inactive. The implementation is desktop-only and does not add CPU temperature to daemon/service snapshots or the shared hardware collector.
+- Selecting the tab samples immediately and every second; switching away or quitting cancels the poller. Core Temp must already be running. Provider errors remain visible; no driver installation, elevation, temperature alert, live hardware check or configuration change is included.
+- Focused implementation and validation results are recorded in [F-016](F-016-pc-hardware-monitoring.md) and [F-018](F-018-native-desktop.md).
 
 ### Desktop-only interface decision - 2026-11-16
 

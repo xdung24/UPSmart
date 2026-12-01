@@ -1,6 +1,6 @@
 # F-018 - Fyne Windows desktop
 
-Updated: 2026-11-23 | Priority: P1 | Status: Log rendering fix added; car-battery icon and simplified flow completed; native visual retest pending
+Updated: 2026-12-01 | Priority: P1 | Status: CPU Temp graph and tab-scoped polling added; native visual and live Core Temp retest pending
 
 ## Current scope - 2026-11-16
 
@@ -233,7 +233,7 @@ Assessment: dual-mode selection/lifecycle is implemented and simulation-tested; 
 
 ### GUI navigation refresh - 2026-11-16
 
-The user initially confirmed the tab order as “Data view | Setting | Log.” Data View retains UPS readings (including UPS-reported temperature) and status; Setting is informational; Log contains event history only. PC hardware diagnostics are not shown in the desktop. This UI change does not alter the optional backend hardware collector. PC-temperature support remains excluded; no PC-temperature provider or reading was added.
+At this point in the UI history, Data View retained UPS readings (including UPS-reported temperature), Setting was informational and Log contained event history only. PC hardware diagnostics were not shown in the desktop. The 2026-12-01 CPU Temp addition below supersedes the earlier PC-temperature exclusion only for per-core CPU readings.
 
 The user then requested removal of the items shown in the desktop screenshot. Removed the in-content app heading, toolbar icons, connection-source line, backend status line and power-summary line; the original tabs remained. The native window title and ownership/quit footer are unchanged.
 
@@ -242,3 +242,13 @@ The user then requested removal of PC hardware diagnostics. The Log tab now show
 The user reported that the Log text was difficult to read in dark mode. Replaced the disabled entry with read-only rich text using Fyne's theme foreground color and vertical scrolling, so text uses the active theme's high-contrast foreground. On 2026-11-16, focused desktop tests and full `go test .\...` passed. Headless checks cover tab order, initial selection, event-only Log, foreground theme token and updated log text. Native visual comparison in dark mode, tray behavior and live daemon/USB connectivity remain unverified.
 
 The user then requested a Shutdown tab and confirmed policy changes should target daemon-owned settings. The fourth tab groups policy status/countdown, confirmed manual shutdown/cancel and access to the existing policy editor. In daemon mode, save continues through protected `/policy` IPC, persists the dedicated desktop-policy file and applies immediately; it does not edit daemon YAML or require a restart. Separate per-trigger delays are not added; the existing shared countdown model remains. On 2026-11-16, `go test .\internal\desktop` and full `go test .\...` passed. The headless test checks all four tab names/order and daemon-policy messaging. Live daemon reload/reconnection and actual shutdown were not tested.
+
+### CPU Temp tab - 2026-12-01
+
+The user requested copying the reader from `D:\project\CoreTempServer` into the desktop and explicitly required no polling while the tab is inactive. Added a CPU Temp tab after Data View. It displays each CPU/core in Celsius, the maximum reading and UTC sample time, plus a native per-core line graph of the latest 60 seconds with a legend and axes. Sampling gaps are not bridged. It gives an explicit unavailable reason when the Windows shared-memory provider is absent or invalid. The 64-bit Core Temp application must already be running.
+
+Selecting the tab starts an immediate read followed by one-second reads. Selecting any other tab or quitting cancels the poller. The chart keeps a bounded rolling history and auto-scales its temperature axis. Sampling runs in the desktop only; no daemon/API/configuration, driver installation, elevation, temperature alerts or hardware writes were added. Focused test/build evidence and the live-read limitation are recorded in [F-016](F-016-pc-hardware-monitoring.md).
+
+### Compact CPU core readout - 2026-12-01
+
+The user supplied a screenshot showing one vertically stacked label per core and requested a more efficient layout, then clarified that CPU identity should appear once per group. Readings are sorted into CPU groups, each with a single `CPU n` heading and a responsive fixed-cell grid of `Core n` Celsius values. The CPU prefix is not repeated in each cell. Sample time and maximum are condensed into a single summary line. Eighteen cores therefore occupy several compact rows instead of eighteen separate text rows; grid wrapping adapts as the window width changes.

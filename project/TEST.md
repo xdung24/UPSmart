@@ -1,6 +1,8 @@
 # Errors and observations
 
-Last updated: 2026-11-23
+Last updated: 2026-12-01
+
+CPU core temperature tab and graph: on 2026-12-01, added read-only Core Temp shared-memory sampling while the tab is selected, with a bounded rolling per-core graph, explicit gaps and one CPU heading per responsive grid group. Desktop chart/poller/grouping tests, vet and Windows GUI build are recorded in [F-016](F-016-pc-hardware-monitoring.md). Core Temp was not live-read, so sensor availability/readings and native visual appearance remain pending. Details: [F-018](F-018-native-desktop.md).
 
 Log rendering: on 2026-11-23, repeated Fyne RichText refreshes caused the Log
 tab to become blank or show clipped fragments. The renderer now uses a wrapped
